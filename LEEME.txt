@@ -1,0 +1,241 @@
+Instrucciones
+
+-------------------------------------------------------
+ REQUISITOS PREVIOS
+-------------------------------------------------------
+
+  El equipo debe tener instalado WifiInfoView (Nirsoft):
+    https://www.nirsoft.net/utils/wifi_information_view.html
+
+  Colocar el ejecutable en:
+    <carpeta del script>\WiFiInfoView\WifiInfoView.exe
+
+  Ejecutar siempre como Administrador.
+
+  -- Primer uso: habilitar la ejecucion de scripts -----
+
+  Windows bloquea por defecto la ejecucion de scripts
+  PowerShell. Si al ejecutar wifimap.ps1 aparece este
+  error:
+
+    "No se puede cargar el archivo ... porque la ejecucion
+     de scripts esta deshabilitada en este sistema."
+
+  Solucion — ejecutar UNA SOLA VEZ en PowerShell
+  como Administrador, desde la carpeta del script:
+
+    Unblock-File .\wifimap.ps1
+
+  Si el error persiste, ejecutar tambien:
+
+    Set-ExecutionPolicy -ExecutionPolicy RemoteSigned `
+      -Scope CurrentUser
+
+  Este paso solo es necesario la primera vez en cada
+  equipo. No afecta a la seguridad del sistema.
+
+
+-------------------------------------------------------
+ COMO EJECUTAR EL SCRIPT
+-------------------------------------------------------
+
+Solo hay un script: wifimap.ps1
+
+  1. Abrir PowerShell como Administrador.
+  2. Navegar a la carpeta del script.
+  3. Ejecutar:
+
+       .\wifimap.ps1
+
+El script gestiona por si solo la configuracion,
+la seleccion de red y las mediciones. No es necesario
+ejecutar ningun otro script antes.
+
+
+-------------------------------------------------------
+ FLUJO DEL SCRIPT
+-------------------------------------------------------
+
+-- PASO 1: SELECCION DE ADAPTADOR WiFi ---------------
+
+  Si el equipo tiene un solo adaptador WiFi, se usa
+  automaticamente.
+
+  Si hay varios adaptadores, el script los lista y pide
+  al tecnico que elija cual usar para el survey.
+  Los demas adaptadores se deshabilitan temporalmente
+  para evitar conflictos y se restauran al finalizar.
+
+  El adaptador elegido se fuerza automaticamente a
+  banda 5 GHz durante todas las mediciones. Al terminar,
+  se restaura a configuracion automatica.
+
+-- PASO 2: CONFIGURACION O REANUDACION DE SESION -----
+
+  Si ya existe un fichero config.json de una sesion
+  anterior, el script pregunta si se desea continuar
+  con ella (introducir S) o iniciar una nueva (N).
+
+  Si se inicia una sesion nueva, el script pide:
+
+    - Nombre del centro educativo
+    - Red WiFi a medir (se muestra la lista de redes
+      detectadas en el entorno; el tecnico elige por
+      numero)
+    - Clave WiFi de la red elegida
+
+  A continuacion verifica que la conexion es correcta
+  antes de crear los ficheros de log. Si la clave es
+  incorrecta o no hay cobertura, el script avisa y
+  termina sin guardar nada.
+
+  Una vez validada la conexion se crean:
+    - {centro}_{timestamp}.csv   — datos tabulares
+    - {centro}_{timestamp}.json  — datos completos
+
+-- PASO 3: MEDICIONES POR UBICACION ------------------
+
+  El script entra en un bucle de medicion. En cada
+  iteracion:
+
+  1. Pide el nombre del aula o espacio (o "FIN" para
+     terminar).
+
+  2. Guia al tecnico por 5 posiciones fijas dentro del
+     aula (sentido horario desde la puerta):
+
+       Posicion 1 — Esquina derecha al entrar
+       Posicion 2 — Esquina izquierda al entrar
+       Posicion 3 — Esquina izquierda al fondo
+       Posicion 4 — Esquina derecha al fondo
+       Posicion 5 — Centro del aula
+
+     En cada posicion: colocarse, pulsar ENTER y el
+     script captura automaticamente SSID, BSSID, canal,
+     RSSI, calidad de senal, ancho de canal, frecuencia,
+     velocidad negociada (TxRate/RxRate) y seguridad.
+
+  3. Al escribir FIN, desconecta el adaptador y termina.
+
+  El flujo mide UNA sola red por sesion. Para medir
+  otra red (por ejemplo, primero Profesores y luego
+  Alumnos), ejecutar el script dos veces: una por cada
+  red. Los datos se guardan en ficheros distintos
+  (uno por sesion) o se puede reutilizar el mismo
+  fichero si se reanuda la sesion con la misma red.
+
+
+-------------------------------------------------------
+ PASO FINAL — ENVIO DE RESULTADOS
+-------------------------------------------------------
+
+  1. Cada sesion genera dos ficheros:
+       - {centro}_{timestamp}.csv   — datos tabulares
+       - {centro}_{timestamp}.json  — datos completos
+
+  2. Ambos ficheros contienen todas las mediciones de
+     esa sesion (todas las aulas de la red medida).
+
+  3. Enviar los dos ficheros por correo electronico a:
+       josejavier.perez@educacion.gob.es
+
+
+-------------------------------------------------------
+ DATOS CAPTURADOS POR POSICION
+-------------------------------------------------------
+
+  FechaHora
+    Fecha y hora exacta de la medicion.
+
+  Ubicacion
+    Nombre del aula o espacio introducido por el tecnico.
+
+  Posicion
+    Punto dentro del aula donde se realizo la medicion
+    (EsquinaDerechaEntrada, CentroAula, etc.).
+
+  SSID
+    Nombre de la red WiFi medida.
+
+  BSSID
+    Direccion MAC del punto de acceso (AP) al que esta
+    asociado el equipo. Permite identificar exactamente
+    que AP esta sirviendo la conexion en cada posicion.
+
+  PHYType
+    Estandar WiFi negociado con el AP en el momento de
+    la medicion. Ejemplo: 802.11ax (WiFi 6), 802.11ac
+    (WiFi 5), 802.11n (WiFi 4).
+
+  Channel
+    Canal WiFi utilizado por el AP. Valores bajos
+    (1-13) indican banda 2.4 GHz; valores altos
+    (36-177) indican banda 5 GHz.
+
+  ChannelWidth_MHz
+    Ancho del canal en MHz (20, 40, 80, 160). A mayor
+    ancho de canal, mayor capacidad teorica de
+    transferencia.
+
+  Frequency_GHz
+    Frecuencia central del canal en GHz. Confirma la
+    banda utilizada: ~2.4 GHz o ~5 GHz.
+
+  RSSI_dBm
+    Potencia de la senal recibida en dBm (decibelios-
+    milivatio). Valores negativos: cuanto mas cercano
+    a 0, mejor senal.
+    Referencia orientativa:
+      -50 dBm o superior  — Senal excelente
+      -60 dBm             — Senal muy buena
+      -70 dBm             — Senal aceptable
+      -80 dBm             — Senal debil
+      -90 dBm o inferior  — Senal muy debil o nula
+
+  SignalQuality_pct
+    Calidad de senal expresada en porcentaje (0-100%).
+    Es una transformacion del RSSI que hace Windows
+    para facilitar su interpretacion. No es un dato
+    independiente del RSSI.
+
+  MaxSpeed_Mbps
+    Velocidad maxima teorica que soporta el AP segun
+    su estandar WiFi y configuracion de antenas. Es un
+    dato fijo del hardware, independiente de la carga
+    o la distancia.
+
+  TxRate
+    Velocidad de transmision negociada en el momento
+    de la medicion entre el portatil y el AP (subida,
+    del cliente al AP). Varia en tiempo real segun la
+    calidad de senal, interferencias y carga del canal.
+
+  RxRate
+    Velocidad de recepcion negociada en el momento de
+    la medicion (bajada, del AP al cliente). Igual que
+    TxRate, varia segun las condiciones del entorno.
+
+  Security
+    Protocolo de seguridad de la red WiFi.
+    Ejemplo: WPA2-PSK, WPA3-PSK.
+
+  ConexionExitosa
+    Indica si el equipo estaba correctamente asociado
+    al AP en el momento de la medicion (True/False).
+
+  Parametros
+    Informacion adicional sobre la medicion. Indica
+    la posicion dentro del aula.
+
+
+-------------------------------------------------------
+ ESTRUCTURA DE FICHEROS
+-------------------------------------------------------
+
+  carpeta_script\
+  |-- wifimap.ps1
+  |-- config.json          (generado por wifimap.ps1)
+  |-- {centro}_{ts}.csv    (generado por wifimap.ps1)
+  |-- {centro}_{ts}.json   (generado por wifimap.ps1)
+  `-- WiFiInfoView\
+        `-- WifiInfoView.exe

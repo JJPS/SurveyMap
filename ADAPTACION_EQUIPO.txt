@@ -1,0 +1,182 @@
+Instrucciones de adaptación a un nuevo equipo
+═══════════════════════════════════════════════════════════════
+
+
+INTRODUCCIÓN
+─────────────────────────────────────────────────────────────
+El script wifimap.ps1 detecta automáticamente los adaptadores
+WiFi del equipo, por lo que ya NO es necesario editar el
+código para cambiar el nombre del adaptador.
+
+Lo único que puede requerir ajuste manual al cambiar de equipo
+es el forzado de banda 5 GHz, ya que el nombre de la propiedad
+avanzada y sus valores válidos varían según el fabricante del
+adaptador.
+
+
+═══════════════════════════════════════════════════════════════
+ QUÉ HACE EL SCRIPT AUTOMÁTICAMENTE
+═══════════════════════════════════════════════════════════════
+
+Al ejecutar wifimap.ps1 (como Administrador):
+
+  1. Detecta todos los adaptadores WiFi físicos del equipo.
+
+  2. Si hay uno solo → lo usa directamente sin preguntar.
+
+  3. Si hay varios → muestra la lista y el técnico elige cuál
+     usar. El script deshabilita los demás para evitar
+     interferencias.
+
+  4. Fuerza la banda 5 GHz en el adaptador elegido usando:
+
+       Propiedad : Wireless Mode
+       Valor     : IEEE 802.11a/n/ac
+
+  5. Al terminar (o si el script falla), restaura la banda
+     a "Auto" y reactiva los adaptadores deshabilitados.
+
+  Si el adaptador no soporta esa propiedad o ese valor, el
+  script muestra una advertencia y continúa sin forzar banda.
+
+
+═══════════════════════════════════════════════════════════════
+ PASO 1 — VERIFICAR QUÉ PROPIEDADES TIENE EL ADAPTADOR
+═══════════════════════════════════════════════════════════════
+
+Abrir PowerShell como Administrador y ejecutar (sustituir
+"Wi-Fi" por el nombre que muestre el script si es diferente):
+
+  Get-NetAdapterAdvancedProperty -Name "Wi-Fi" |
+  Select-Object DisplayName, DisplayValue |
+  Format-Table -AutoSize
+
+Buscar en la columna DisplayName la fila que contenga
+"Band", "Banda" o "Wireless Mode".
+
+Los valores más habituales según fabricante son:
+
+  Realtek / adaptadores USB genéricos:
+    DisplayName  → Wireless Mode
+    Valores      → Auto / IEEE 802.11a/n/ac / IEEE 802.11b/g/n
+    (estos son los valores que usa el script por defecto)
+
+  Intel:
+    DisplayName  → Preferred Band
+    Valores      → 1. No Preference / 2. Prefer 2.4GHz band /
+                   3. Prefer 5GHz band
+
+  Qualcomm/Atheros:
+    DisplayName  → Preferred Band o Band Preference
+    Valores      → No Preference / 5GHz / 2.4GHz
+
+Para ver los valores exactos disponibles en el adaptador:
+
+  Get-NetAdapterAdvancedProperty -Name "Wi-Fi" `
+    -DisplayName "Wireless Mode" |
+    Select-Object -ExpandProperty ValidDisplayValues
+
+
+═══════════════════════════════════════════════════════════════
+ PASO 2 — AJUSTAR EL FORZADO DE BANDA SI ES NECESARIO
+═══════════════════════════════════════════════════════════════
+
+Solo es necesario si el adaptador usa una propiedad o valores
+distintos a los que el script intenta por defecto.
+
+El script usa actualmente:
+  Propiedad : "Wireless Mode"
+  5 GHz     : "IEEE 802.11a/n/ac"
+  Restaurar : "Auto"
+
+Si el adaptador del nuevo equipo usa valores distintos (por
+ejemplo Intel con "Preferred Band"), editar la función
+Set-WifiBand en wifimap.ps1:
+
+  ┌─────────────────────────────────────────────────────────┐
+  │ Fichero: wifimap.ps1                                    │
+  │ Función: Set-WifiBand                                   │
+  │                                                         │
+  │ Cambiar:                                                │
+  │   -DisplayName "Wireless Mode"                          │
+  │ por el nombre de propiedad real, por ejemplo:           │
+  │   -DisplayName "Preferred Band"                         │
+  │                                                         │
+  │ Cambiar:                                                │
+  │   $valor = if ($Banda -eq "5GHz") {                     │
+  │       "IEEE 802.11a/n/ac"   ← valor para 5 GHz         │
+  │   } else {                                              │
+  │       "Auto"                ← valor para restaurar      │
+  │   }                                                     │
+  │ por los valores exactos del nuevo adaptador.            │
+  └─────────────────────────────────────────────────────────┘
+
+
+═══════════════════════════════════════════════════════════════
+ PASO 3 — VERIFICAR QUE EL FORZADO DE BANDA FUNCIONA
+═══════════════════════════════════════════════════════════════
+
+Antes de empezar las mediciones en un equipo nuevo, comprobar
+que la banda 5 GHz se aplica correctamente:
+
+  1. Ejecutar el script y conectarse a una red.
+
+  2. Comprobar la banda activa:
+
+       netsh wlan show interfaces | findstr /i "radio"
+
+     Debe mostrar: Radio type : 802.11ac o 802.11ax
+     (NO debe mostrar 802.11n ni 802.11g, que son 2.4 GHz)
+
+  3. Si muestra 2.4 GHz, revisar el Paso 2 y ajustar los
+     valores de la función Set-WifiBand.
+
+
+═══════════════════════════════════════════════════════════════
+ PASO 4 — SI EL ADAPTADOR NO TIENE OPCIÓN DE BANDA
+═══════════════════════════════════════════════════════════════
+
+Algunos adaptadores WiFi básicos no permiten seleccionar
+la banda preferida. En ese caso:
+
+  1. El script mostrará una advertencia y continuará
+     ejecutándose. Las mediciones se realizarán en la banda
+     que negocie el adaptador con el AP (puede ser 2.4 GHz).
+
+  2. Para forzar 5 GHz en estos equipos, la única opción
+     es deshabilitar los modos 2.4 GHz manualmente:
+
+       Administrador de dispositivos
+       → Adaptadores de red
+       → [Adaptador WiFi] → Propiedades
+       → Pestaña "Opciones avanzadas"
+       → Buscar "Wireless Mode" o "802.11 Mode"
+       → Seleccionar solo modos ac o ax (5 GHz)
+
+  3. Restaurar la configuración original al terminar
+     las mediciones.
+
+
+═══════════════════════════════════════════════════════════════
+ RESUMEN: QUÉ CAMBIA RESPECTO AL EQUIPO HABITUAL
+═══════════════════════════════════════════════════════════════
+
+  ┌──────────────────────────────┬───────────────────────────┐
+  │ Antes (test.ps1)             │ Ahora (wifimap.ps1)       │
+  ├──────────────────────────────┼───────────────────────────┤
+  │ Nombre del adaptador         │ Automático, no hay que    │
+  │ hardcodeado como "Wi-Fi 2"   │ tocar el código           │
+  ├──────────────────────────────┼───────────────────────────┤
+  │ Adaptador Intel deshabilitado│ El técnico elige qué      │
+  │ siempre (hardcodeado "Wi-Fi")│ adaptador usar; el script │
+  │                              │ deshabilita los demás     │
+  ├──────────────────────────────┼───────────────────────────┤
+  │ Forzado de banda con valor   │ Mismo mecanismo pero sobre│
+  │ fijo para el adaptador USB   │ el adaptador elegido;     │
+  │                              │ ajustar si el fabricante  │
+  │                              │ usa otra propiedad/valor  │
+  └──────────────────────────────┴───────────────────────────┘
+
+  El único parámetro que puede necesitar edición manual
+  en wifimap.ps1 al cambiar de equipo es la función
+  Set-WifiBand si el adaptador no es Realtek/compatible.
